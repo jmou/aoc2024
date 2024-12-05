@@ -1,0 +1,97 @@
+# d04
+
+## Section
+
+```elixir
+defmodule D04.Node do
+  defstruct value: nil, neighbors: %{}
+
+  def build([]), do: []
+  def build([[] | _]), do: []
+
+  def build([row | rows]) do
+    below = Stream.concat(D04.Node.build(rows), Stream.cycle([nil]))
+    Enum.zip([row, below, Stream.drop(below, 1)])
+    |> Enum.reverse()
+    |> Enum.reduce([], fn {value, down, diag}, tail ->
+      right = if tail == [], do: nil, else: hd(tail)
+      neighbors = Map.filter(%{down: down, diag: diag, right: right}, fn {_, value} -> !is_nil(value) end)
+      [%D04.Node{value: value, neighbors: neighbors} | tail]
+    end)
+  end
+end
+```
+
+```elixir
+defmodule D04 do
+  def xmas(), do: String.split("XMAS", "", trim: true)
+
+  def parse(input) do
+    String.split(input, "\n", trim: true)
+    |> Enum.map(fn line ->
+      String.split(line, "", trim: true)
+    end)
+  end
+
+  def match?(_, [], _), do: true
+  def match?(nil, [_ | _], _), do: false
+  def match?(%D04.Node{value: value}, [x | _], _) when value != x, do: false
+
+  def match?(root, [x | xs], direction) when root.value == x do
+    D04.match?(Map.get(root.neighbors, direction), xs, direction)
+  end
+
+  def count_matches_right(nil, _), do: 0
+
+  def count_matches_right(root, needle) do
+    num_here =
+      [:diag, :down]
+      |> Enum.count(fn direction ->
+        D04.match?(root, needle, direction)
+      end)
+
+    num_here + D04.count_matches_right(root.neighbors[:right], needle)
+  end
+
+  def count_matches(nil, _), do: 0
+
+  def count_matches(root, needle) do
+    D04.count_matches_right(root, needle) + D04.count_matches(root.neighbors[:down], needle)
+  end
+
+  def part1(parsed) do
+    roots =
+      [parsed, Enum.zip_with(parsed, &Function.identity/1)]
+      |> Enum.map(&hd(D04.Node.build(&1)))
+
+    for root <- roots,
+        needle <- [D04.xmas(), Enum.reverse(D04.xmas())] do
+      D04.count_matches(root, needle)
+    end
+    |> Enum.sum()
+  end
+end
+```
+
+```elixir
+sample = "MMMSXXMASM
+MSAMXMSMSA
+AMXSXMAAMM
+MSAMASMSMX
+XMASAMXAMM
+XXAMMXXAMA
+SMSMSASXSS
+SAXAMASAAA
+MAMMMXMMMM
+MXMXAXMASX
+"
+sample_parsed = D04.parse(sample)
+18 = D04.part1(sample_parsed)
+```
+
+```elixir
+input = File.read!(__DIR__ <> "/input")
+parsed = D04.parse(input)
+# > 2520
+D04.part1(parsed)
+```
