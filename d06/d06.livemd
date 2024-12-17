@@ -81,7 +81,7 @@ defmodule D06 do
   end
 
   def part2(world) do
-    Enum.count(Map.keys(escape(world).visited), fn candidate ->
+    Task.async_stream(Map.keys(escape(world).visited), fn candidate ->
       %D06{world | obstructions: MapSet.put(world.obstructions, candidate)}
       |> Stream.iterate(&D06.step/1)
       |> Enum.find_value(fn world ->
@@ -91,8 +91,8 @@ defmodule D06 do
           true -> nil
         end
       end)
-      |> then(&(&1 == :stuck))
     end)
+    |> Enum.count(fn {:ok, state} -> state == :stuck end)
   end
 end
 ```
