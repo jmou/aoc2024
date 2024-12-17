@@ -1,0 +1,135 @@
+# d06
+
+## Section
+
+```elixir
+defmodule D06 do
+  defstruct height: 0,
+            width: 0,
+            obstructions: MapSet.new(),
+            guard: nil,
+            direction: nil,
+            visited: %{}
+
+  def parse(input) do
+    {obstructions, guard, height, width} =
+      for {line, row} <- Enum.with_index(String.split(input, "\n", trim: true)),
+          {char, col} <- Enum.with_index(String.to_charlist(line)),
+          reduce: {MapSet.new(), nil, 0, 0} do
+        {obstructions, guard, height, width} ->
+          {obstructions, guard} =
+            case char do
+              ?. -> {obstructions, guard}
+              ?# -> {MapSet.put(obstructions, {row, col}), guard}
+              ?^ -> {obstructions, {row, col}}
+            end
+
+          {obstructions, guard, max(height, row + 1), max(width, col + 1)}
+      end
+
+    %D06{
+      height: height,
+      width: width,
+      obstructions: obstructions,
+      guard: guard,
+      direction: {-1, 0}
+    }
+  end
+
+  defp vec_add(v1, v2) do
+    Tuple.to_list(v1)
+    |> Enum.zip(Tuple.to_list(v2))
+    |> Enum.map(fn {x, y} -> x + y end)
+    |> List.to_tuple()
+  end
+
+  defp rotate({r, c}), do: {c, -r}
+
+  def step(world) do
+    target = vec_add(world.guard, world.direction)
+
+    {guard, direction, visited} =
+      if MapSet.member?(world.obstructions, target) do
+        {world.guard, rotate(world.direction), world.visited}
+      else
+        {target, world.direction,
+         Map.update(world.visited, world.guard, MapSet.new(), &MapSet.put(&1, world.direction))}
+      end
+
+    %D06{world | guard: guard, direction: direction, visited: visited}
+  end
+
+  def in_bounds?(%D06{height: height, width: width, guard: {r, c}}) do
+    r >= 0 && r < height && c >= 0 && c < width
+  end
+
+  defp escape(world) do
+    world
+    |> Stream.iterate(&D06.step/1)
+    |> Stream.drop_while(&D06.in_bounds?/1)
+    |> Enum.take(1)
+    |> List.first()
+  end
+
+  def part1(world) do
+    Enum.count(escape(world).visited)
+  end
+
+  def looped?(%D06{guard: guard, direction: direction, visited: visited}) do
+    Map.get(visited, guard, MapSet.new())
+    |> MapSet.member?(direction)
+  end
+
+  def part2(world) do
+    Enum.count(Map.keys(escape(world).visited), fn candidate ->
+      %D06{world | obstructions: MapSet.put(world.obstructions, candidate)}
+      |> Stream.iterate(&D06.step/1)
+      |> Enum.find_value(fn world ->
+        cond do
+          !D06.in_bounds?(world) -> :escaped
+          D06.looped?(world) -> :stuck
+          true -> nil
+        end
+      end)
+      |> then(&(&1 == :stuck))
+    end)
+  end
+end
+```
+
+```elixir
+ExUnit.start()
+
+defmodule D06.Test do
+  use ExUnit.Case
+
+  @sample "....#.....
+.........#
+..........
+..#.......
+.......#..
+..........
+.#..^.....
+........#.
+#.........
+......#...
+"
+
+  test "part1" do
+    world = D06.parse(@sample)
+    assert 41 == D06.part1(world)
+    assert 6 == D06.part2(world)
+  end
+end
+
+ExUnit.run()
+```
+
+```elixir
+world = D06.parse(File.read!(__DIR__ <> "/input"))
+D06.part1(world)
+```
+
+```elixir
+D06.part2(world)
+```
