@@ -1,0 +1,113 @@
+# d05
+
+## Section
+
+```elixir
+defmodule D05 do
+  def parse(input) do
+    {rules_unparsed, updates_unparsed} =
+      input
+      |> String.split("\n")
+      |> Enum.split_while(&(&1 != ""))
+
+    rules =
+      for line <- rules_unparsed, reduce: %{} do
+        acc ->
+          [pred, succ] = Enum.map(String.split(line, "|"), &String.to_integer/1)
+          Map.update(acc, pred, [succ], fn existing -> [succ | existing] end)
+      end
+
+    updates =
+      for update <- updates_unparsed,
+          update != "" do
+        String.split(update, ",")
+        |> Enum.map(&String.to_integer/1)
+      end
+
+    {rules, updates}
+  end
+
+  def part1(rules, updates) do
+    for update <- updates do
+      if Enum.all?(Enum.with_index(update), fn {page, index} ->
+           Map.get(rules, page, [])
+           |> Enum.all?(&(!Enum.member?(Enum.take(update, index), &1)))
+         end) do
+        Enum.at(update, div(Enum.count(update), 2))
+      else
+        0
+      end
+    end
+    |> Enum.sum()
+  end
+
+  def part2(rules, updates) do
+    for update <- updates do
+      sorted = Enum.sort(update, &Enum.member?(Map.get(rules, &1, []), &2))
+
+      if sorted != update do
+        Enum.at(sorted, div(Enum.count(update), 2))
+      else
+        0
+      end
+    end
+    |> Enum.sum()
+  end
+end
+```
+
+```elixir
+ExUnit.start()
+
+defmodule D05.Test do
+  use ExUnit.Case
+
+  def sample, do: "47|53
+97|13
+97|61
+97|47
+75|29
+61|13
+75|53
+29|13
+97|29
+53|29
+61|53
+97|53
+61|29
+47|13
+75|47
+97|75
+47|61
+75|61
+47|29
+75|13
+53|13
+
+75,47,61,53,29
+97,61,53,29,13
+75,29,13
+75,97,47,61,53
+61,13,29
+97,13,75,29,47
+"
+
+  test "part1" do
+    {rules, updates} = D05.parse(D05.Test.sample())
+    assert 143 == D05.part1(rules, updates)
+    assert 123 == D05.part2(rules, updates)
+  end
+end
+
+ExUnit.run()
+```
+
+```elixir
+input = File.read!(__DIR__ <> "/input")
+{rules, updates} = D05.parse(input)
+D05.part1(rules, updates)
+```
+
+```elixir
+D05.part2(rules, updates)
+```
