@@ -4,49 +4,62 @@
 
 ```elixir
 defmodule D09 do
-  defstruct disk: %{}, free: []
-
   def parse(input) do
-    disk =
-      String.graphemes(input)
-      |> Enum.map(&String.to_integer/1)
-      |> Enum.with_index()
-      |> Enum.reduce({%{}, 0, 0}, fn
-        {size, index}, {disk, pos, id} when rem(index, 2) == 0 ->
-          disk = for p <- pos..(pos + size - 1), into: disk, do: {p, id}
-          {disk, pos + size, id + 1}
-
-        {size, index}, {disk, pos, id} when rem(index, 2) == 1 ->
-          {disk, pos + size, id}
-      end)
-      |> elem(0)
-
-    free =
-      0..Enum.max(Map.keys(disk))
-      |> Enum.filter(&(!Map.has_key?(disk, &1)))
-
-    %D09{disk: disk, free: free}
+    String.graphemes(input)
+    |> Enum.map(&String.to_integer/1)
+    |> Stream.scan({:free, 0, {0, 0}}, fn
+      size, {:free, id, {pos, off}} -> {:file, id + 1, {id, pos + off, size}}
+      size, {:file, id, {_, pos, off}} -> {:free, id, {pos + off, size}}
+    end)
+    |> Enum.split_with(&(elem(&1, 0) == :file))
+    |> then(fn {files, frees} ->
+      {Enum.reverse(Enum.map(files, &elem(&1, 2))), Enum.map(frees, &elem(&1, 2))}
+    end)
   end
 
-  def done?(%D09{disk: disk}) do
-    Enum.max(Map.keys(disk)) + 1 == Enum.count(disk)
+  defp checksum([]), do: 0
+
+  defp checksum([{id, pos, size} | files]) do
+    id * floor((2 * pos + size - 1) * size / 2) + checksum(files)
   end
 
-  def step(%D09{disk: disk, free: [free | frees]}) do
-    {value, disk} = Map.pop!(disk, Enum.max(Map.keys(disk)))
-    %D09{disk: Map.put(disk, free, value), free: frees}
+  def smush({files, []}), do: files
+
+  def smush({[{_, pos, _} | _] = files, [{dest, _} | frees]}) when pos < dest,
+    do: smush({files, frees})
+
+  def smush({[{id, _, size} | files], [{dest, capacity} | frees]}) when size == capacity do
+    [{id, dest, size} | smush({files, frees})]
   end
 
-  def part1(world) do
-    Stream.iterate(world, &D09.step/1)
-    |> Stream.take_while(&(!D09.done?(&1)))
-    |> Enum.to_list()
-    |> List.last()
-    # Not sure how to have take_while() include the done?() step.
-    |> D09.step()
-    |> then(&Map.to_list(&1.disk))
-    |> Enum.reduce(0, fn {pos, id}, acc -> acc + pos * id end)
+  def smush({[{id, _, size} | files], [{dest, capacity} | frees]}) when size < capacity do
+    [{id, dest, size} | smush({files, [{dest + size, capacity - size} | frees]})]
   end
+
+  def smush({[{id, pos, size} | files], [{dest, capacity} | frees]}) do
+    [{id, dest, capacity} | smush({[{id, pos, size - capacity} | files], frees})]
+  end
+
+  def part1(world), do: checksum(D09.smush(world))
+
+  defp allocate([], _, _), do: nil
+
+  defp allocate([{pos, capacity} | frees], size, skipped) when size <= capacity do
+    {pos, Enum.reverse(skipped) ++ [{pos + size, capacity - size} | frees]}
+  end
+
+  defp allocate([small | frees], size, skipped), do: allocate(frees, size, [small | skipped])
+
+  def defrag({[], _}), do: []
+
+  def defrag({[file = {id, pos, size} | files], free}) do
+    case allocate(free, size, []) do
+      {dest, remaining} when dest < pos -> [{id, dest, size} | D09.defrag({files, remaining})]
+      _ -> [file | D09.defrag({files, free})]
+    end
+  end
+
+  def part2(world), do: checksum(D09.defrag(world))
 end
 ```
 
@@ -61,6 +74,7 @@ defmodule D09.Test do
   test "sample" do
     world = D09.parse(@sample)
     assert 1928 == D09.part1(world)
+    assert 2858 == D09.part2(world)
   end
 end
 
@@ -71,4 +85,8 @@ ExUnit.run()
 input = File.read!(__DIR__ <> "/input")
 world = D09.parse(String.trim(input))
 D09.part1(world)
+```
+
+```elixir
+D09.part2(world)
 ```
