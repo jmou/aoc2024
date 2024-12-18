@@ -1,0 +1,74 @@
+# d09
+
+## Section
+
+```elixir
+defmodule D09 do
+  defstruct disk: %{}, free: []
+
+  def parse(input) do
+    disk =
+      String.graphemes(input)
+      |> Enum.map(&String.to_integer/1)
+      |> Enum.with_index()
+      |> Enum.reduce({%{}, 0, 0}, fn
+        {size, index}, {disk, pos, id} when rem(index, 2) == 0 ->
+          disk = for p <- pos..(pos + size - 1), into: disk, do: {p, id}
+          {disk, pos + size, id + 1}
+
+        {size, index}, {disk, pos, id} when rem(index, 2) == 1 ->
+          {disk, pos + size, id}
+      end)
+      |> elem(0)
+
+    free =
+      0..Enum.max(Map.keys(disk))
+      |> Enum.filter(&(!Map.has_key?(disk, &1)))
+
+    %D09{disk: disk, free: free}
+  end
+
+  def done?(%D09{disk: disk}) do
+    Enum.max(Map.keys(disk)) + 1 == Enum.count(disk)
+  end
+
+  def step(%D09{disk: disk, free: [free | frees]}) do
+    {value, disk} = Map.pop!(disk, Enum.max(Map.keys(disk)))
+    %D09{disk: Map.put(disk, free, value), free: frees}
+  end
+
+  def part1(world) do
+    Stream.iterate(world, &D09.step/1)
+    |> Stream.take_while(&(!D09.done?(&1)))
+    |> Enum.to_list()
+    |> List.last()
+    # Not sure how to have take_while() include the done?() step.
+    |> D09.step()
+    |> then(&Map.to_list(&1.disk))
+    |> Enum.reduce(0, fn {pos, id}, acc -> acc + pos * id end)
+  end
+end
+```
+
+```elixir
+ExUnit.start()
+
+defmodule D09.Test do
+  use ExUnit.Case
+
+  @sample "2333133121414131402"
+  
+  test "sample" do
+    world = D09.parse(@sample)
+    assert 1928 == D09.part1(world)
+  end
+end
+
+ExUnit.run()
+```
+
+```elixir
+input = File.read!(__DIR__ <> "/input")
+world = D09.parse(String.trim(input))
+D09.part1(world)
+```
