@@ -1,0 +1,79 @@
+# d10
+
+## Section
+
+```elixir
+ExUnit.start()
+
+defmodule D09 do
+  def parse(input) do
+    for {line, row} <- Enum.with_index(String.split(input, "\n", trim: true)),
+        {elev, col} <- Enum.with_index(String.to_charlist(line)),
+        reduce: {%{}, []} do
+      {map, trailheads} ->
+        {Map.put(map, {row, col}, elev - ?0),
+         if(elev == ?0, do: [{row, col} | trailheads], else: trailheads)}
+    end
+  end
+
+  def hike(_, pos, 9), do: [[pos]]
+
+  def hike(map, pos = {row, col}, elev) do
+    [{row - 1, col}, {row, col - 1}, {row + 1, col}, {row, col + 1}]
+    |> Enum.flat_map(fn target ->
+      if Map.get(map, target) == elev + 1 do
+        D09.hike(map, target, elev + 1)
+        |> Enum.map(&[pos | &1])
+      else
+        []
+      end
+    end)
+  end
+
+  def part1({map, trailheads}) do
+    trailheads
+    |> Enum.map(fn trailhead ->
+      D09.hike(map, trailhead, 0)
+      |> Enum.map(&List.last/1)
+      |> Enum.uniq()
+      |> Enum.count()
+    end)
+    |> Enum.sum()
+  end
+
+  def part2({map, trailheads}) do
+    trailheads
+    |> Enum.map(fn trailhead -> D09.hike(map, trailhead, 0) |> Enum.count() end)
+    |> Enum.sum()
+  end
+
+  use ExUnit.Case
+
+  test "sample" do
+    sample = "89010123
+78121874
+87430965
+96549874
+45678903
+32019012
+01329801
+10456732
+"
+    world = D09.parse(sample)
+    assert 36 == D09.part1(world)
+    assert 81 == D09.part2(world)
+  end
+end
+
+ExUnit.run()
+```
+
+```elixir
+input = File.read!(__DIR__ <> "/input")
+world = D09.parse(input)
+D09.part1(world)
+```
+
+```elixir
+D09.part2(world)
+```
