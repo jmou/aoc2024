@@ -1,0 +1,135 @@
+# d14
+
+## Section
+
+```elixir
+sample = "p=0,4 v=3,-3
+p=6,3 v=-1,-3
+p=10,3 v=-1,2
+p=2,0 v=2,-1
+p=0,0 v=1,3
+p=3,0 v=-2,-2
+p=7,6 v=-1,-3
+p=3,0 v=-1,-2
+p=9,3 v=2,3
+p=7,3 v=-1,2
+p=2,4 v=2,-3
+p=9,5 v=-3,-3
+"
+
+Regex.scan(~r/p=(-?\d+),(-?\d+) v=(-?\d+),(-?\d+)/, sample)
+|> Enum.map(fn matches -> Enum.drop(matches, 1) |> Enum.map(&String.to_integer/1) end)
+# String.split(String.trim(sample), "\n\n")
+# |> Enum.map()
+```
+
+```elixir
+ExUnit.start()
+
+defmodule D14 do
+  defstruct robots: [], width: 101, height: 103
+
+  def parse(input) do
+    Regex.scan(~r/p=(-?\d+),(-?\d+) v=(-?\d+),(-?\d+)/, input)
+    |> Enum.map(fn matches ->
+      Enum.drop(matches, 1)
+      |> Enum.map(&String.to_integer/1)
+    end)
+    |> then(&%D14{robots: &1})
+  end
+
+  def step(world = %D14{robots: robots, width: width, height: height}) do
+    robots =
+      robots
+      |> Enum.map(fn [px, py, vx, vy] ->
+        [rem(px + vx + width, width), rem(py + vy + height, height), vx, vy]
+      end)
+
+    %D14{world | robots: robots}
+  end
+
+  def safety(%D14{robots: robots, width: width, height: height}) do
+    qx = div(width, 2)
+    qy = div(height, 2)
+
+    robots
+    |> Enum.group_by(fn [px, py | _] ->
+      [{px, qx}, {py, qy}]
+      |> Enum.map(fn
+        {p, q} when p < q -> :lt
+        {p, q} when p > q -> :gt
+        _ -> :eq
+      end)
+      |> List.to_tuple()
+    end)
+    |> Enum.filter(fn
+      {{:eq, _}, _} -> false
+      {{_, :eq}, _} -> false
+      _ -> true
+    end)
+    |> Enum.reduce(1, fn {_, robots}, acc -> acc * Enum.count(robots) end)
+  end
+
+  def part1(world) do
+    Stream.iterate(world, &D14.step/1)
+    |> Stream.drop(100)
+    |> Enum.take(1)
+    |> List.first()
+    |> D14.safety()
+  end
+
+  def pretty(%D14{robots: robots, width: width, height: height}) do
+    hash = MapSet.new(robots, fn [x, y | _] -> {x, y} end)
+
+    for y <- 0..(height - 1) do
+      for x <- 0..(width - 1) do
+        if MapSet.member?(hash, {x, y}), do: "#", else: "."
+      end
+      |> Enum.join()
+    end
+    |> Enum.join("\n")
+  end
+
+  def part2(world) do
+    Stream.iterate(world, &D14.step/1)
+    |> Stream.map(&D14.pretty/1)
+    |> Stream.with_index()
+    |> Stream.drop_while(fn {pretty, _} -> !String.contains?(pretty, "##########") end)
+    |> Enum.take(1)
+    |> List.last()
+    |> tap(fn {pretty, _} -> IO.puts(pretty) end)
+    |> elem(1)
+  end
+
+  use ExUnit.Case
+
+  test "sample" do
+    sample = "p=0,4 v=3,-3
+p=6,3 v=-1,-3
+p=10,3 v=-1,2
+p=2,0 v=2,-1
+p=0,0 v=1,3
+p=3,0 v=-2,-2
+p=7,6 v=-1,-3
+p=3,0 v=-1,-2
+p=9,3 v=2,3
+p=7,3 v=-1,2
+p=2,4 v=2,-3
+p=9,5 v=-3,-3
+"
+    assert 12 == %D14{D14.parse(sample) | width: 11, height: 7} |> D14.part1()
+  end
+end
+
+ExUnit.run()
+```
+
+```elixir
+input = File.read!(__DIR__ <> "/input")
+parsed = D14.parse(input)
+D14.part1(parsed)
+```
+
+```elixir
+D14.part2(parsed)
+```
