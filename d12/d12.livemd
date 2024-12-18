@@ -1,0 +1,161 @@
+# d12
+
+## Section
+
+```elixir
+ExUnit.start()
+
+defmodule D12 do
+  def parse(input) do
+    for {line, row} <- Enum.with_index(String.split(input, "\n", trim: true)),
+        {plant, col} <- Enum.with_index(String.to_charlist(line)),
+        into: %{} do
+      {{row, col}, plant}
+    end
+  end
+
+  def add(uf, entry) do
+    Map.put(uf, entry, {:root, 0})
+  end
+
+  def find_rank(uf, entry) do
+    case uf do
+      %{^entry => {:root, rank}} -> {entry, rank}
+      %{^entry => {:parent, parent}} -> D12.find_rank(uf, parent)
+    end
+  end
+
+  def union(uf, a, b) do
+    {aroot, arank} = D12.find_rank(uf, a)
+    {broot, brank} = D12.find_rank(uf, b)
+
+    cond do
+      arank < brank ->
+        Map.put(uf, aroot, {:parent, broot})
+
+      arank > brank ->
+        Map.put(uf, broot, {:parent, aroot})
+
+      arank == brank ->
+        uf |> Map.put(aroot, {:parent, broot}) |> Map.put(broot, {:root, brank + 1})
+    end
+  end
+
+  def find(uf, entry) do
+    D12.find_rank(uf, entry) |> elem(0)
+  end
+
+  def regionalize(parsed) do
+    uf = Enum.reduce(Map.keys(parsed), %{}, fn entry, acc -> D12.add(acc, entry) end)
+
+    uf =
+      for {src = {row, col}, plant} <- parsed,
+          {dr, dc} <- [{-1, 0}, {0, 1}, {1, 0}, {0, -1}],
+          reduce: uf do
+        uf ->
+          dest = {row + dr, col + dc}
+
+          if Map.get(parsed, dest) == plant do
+            D12.union(uf, src, dest)
+          else
+            uf
+          end
+      end
+
+    Map.keys(parsed)
+    |> Enum.reduce(%{}, fn entry, acc ->
+      Map.update(acc, D12.find(uf, entry), MapSet.new([entry]), &MapSet.put(&1, entry))
+    end)
+  end
+
+  def perimeter(region) do
+    for {row, col} <- region,
+        {dr, dc} <- [{-1, 0}, {0, 1}, {1, 0}, {0, -1}] do
+      if !MapSet.member?(region, {row + dr, col + dc}) do
+        1
+      else
+        0
+      end
+    end
+    |> Enum.sum()
+  end
+
+  def part1(parsed) do
+    D12.regionalize(parsed)
+    |> Map.values()
+    |> Enum.map(&(Enum.count(&1) * D12.perimeter(&1)))
+    |> Enum.sum()
+  end
+
+  def sides(region) do
+    for {row, col} <- region,
+        {dr, dc} <- [{-1, 0}, {0, 1}, {1, 0}, {0, -1}],
+        reduce: [] do
+      acc ->
+        if !MapSet.member?(region, {row + dr, col + dc}) do
+          if dc == 0 do
+            [{{dr, dc}, {row, col}} | acc]
+          else
+            [{{dr, dc}, {col, row}} | acc]
+          end
+        else
+          acc
+        end
+    end
+    |> Enum.sort()
+    |> Enum.chunk_while(
+      [],
+      fn
+        entry, [] ->
+          {:cont, [entry]}
+
+        entry = {delta, {major, minor}}, acc = [{ldelta, {lmajor, lminor}} | _] ->
+          if delta == ldelta and major == lmajor and minor == lminor + 1 do
+            {:cont, [entry | acc]}
+          else
+            {:cont, acc, [entry]}
+          end
+      end,
+      fn acc -> {:cont, acc, []} end
+    )
+    |> Enum.count()
+  end
+
+  def part2(parsed) do
+    D12.regionalize(parsed)
+    |> Map.values()
+    |> Enum.map(&(Enum.count(&1) * D12.sides(&1)))
+    |> Enum.sum()
+  end
+
+  use ExUnit.Case
+
+  test "sample" do
+    sample = "RRRRIICCFF
+RRRRIICCCF
+VVRRRCCFFF
+VVRCCCJFFF
+VVVVCJJCFE
+VVIVCCJJEE
+VVIIICJJEE
+MIIIIIJJEE
+MIIISIJEEE
+MMMISSJEEE
+"
+    assert 1930 == D12.parse(sample) |> D12.part1()
+    assert 1206 == D12.parse(sample) |> D12.part2()
+  end
+end
+
+ExUnit.run()
+```
+
+```elixir
+input = File.read!(__DIR__ <> "/input")
+parsed = D12.parse(input)
+D12.part1(parsed)
+```
+
+```elixir
+D12.part2(parsed)
+```
