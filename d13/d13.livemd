@@ -38,66 +38,28 @@ defmodule D13 do
     |> Enum.map(fn matches -> Enum.drop(matches, 1) |> Enum.map(&String.to_integer/1) end)
   end
 
-  def cost([a, b], x, y) do
-    for na <- 0..100, nb <- 0..100, reduce: nil do
-      acc -> {tokens, sx, sy} =
-        Enum.zip([na, nb], [a, b])
-        |> Enum.map(fn {num, {tokens, dx, dy}} -> {num * tokens, num * dx, num * dy} end)
-        |> Enum.reduce(fn {t, x, y}, {st, sx, sy} -> {st + t, sx + x, sy + y} end)
-
-      if sx == x and sy == y, do: min(tokens, acc), else: acc
+  def cost([{at, ax, ay}, {bt, bx, by}], x, y) do
+    b = div(y * ax - x * ay, by * ax - bx * ay)
+    a = div(x - b * bx, ax)
+    if a * ax + b * bx == x and a * ay + b * by == y do
+      a * at + b * bt
+    else
+      nil
     end
   end
 
-  def part1(parsed) do
+  def part1(parsed, offset \\ 0) do
     for [ax, ay, bx, by, x, y] <- parsed, reduce: 0 do
-      acc -> case D13.cost([{3, ax, ay}, {1, bx, by}], x, y) do
+      acc -> case D13.cost([{3, ax, ay}, {1, bx, by}], x + offset, y + offset) do
         nil -> acc
         tokens -> acc + tokens
       end
     end
   end
 
-  # def sides(region) do
-  #   for {row, col} <- region,
-  #       {dr, dc} <- [{-1, 0}, {0, 1}, {1, 0}, {0, -1}],
-  #       reduce: [] do
-  #     acc ->
-  #       if !MapSet.member?(region, {row + dr, col + dc}) do
-  #         if dc == 0 do
-  #           [{{dr, dc}, {row, col}} | acc]
-  #         else
-  #           [{{dr, dc}, {col, row}} | acc]
-  #         end
-  #       else
-  #         acc
-  #       end
-  #   end
-  #   |> Enum.sort()
-  #   |> Enum.chunk_while(
-  #     [],
-  #     fn
-  #       entry, [] ->
-  #         {:cont, [entry]}
-
-  #       entry = {delta, {major, minor}}, acc = [{ldelta, {lmajor, lminor}} | _] ->
-  #         if delta == ldelta and major == lmajor and minor == lminor + 1 do
-  #           {:cont, [entry | acc]}
-  #         else
-  #           {:cont, acc, [entry]}
-  #         end
-  #     end,
-  #     fn acc -> {:cont, acc, []} end
-  #   )
-  #   |> Enum.count()
-  # end
-
-  # def part2(parsed) do
-  #   D12.regionalize(parsed)
-  #   |> Map.values()
-  #   |> Enum.map(&(Enum.count(&1) * D12.sides(&1)))
-  #   |> Enum.sum()
-  # end
+  def part2(parsed) do
+    D13.part1(parsed, 10000000000000)
+  end
 
   use ExUnit.Case
 
