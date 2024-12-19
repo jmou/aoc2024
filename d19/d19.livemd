@@ -1,0 +1,61 @@
+# d19
+
+## Section
+
+```elixir
+ExUnit.start()
+
+defmodule D19 do
+  def parse(input) do
+    [top, bottom] = String.split(input, "\n\n")
+    towels = String.split(top, ", ") |> Enum.map(&String.to_charlist/1)
+    designs = String.split(bottom, "\n", trim: true) |> Enum.map(&String.to_charlist/1)
+    {towels, designs}
+  end
+
+  def possible?(_, []), do: true
+
+  def possible?(towels, design) do
+    Enum.any?(towels, fn towel ->
+      {left, right} = Enum.split(design, Enum.count(towel))
+      left == towel and possible?(towels, right)
+    end)
+  end
+
+  def winnow([]), do: []
+  def winnow([head | tail]) do
+    rest = winnow(tail)
+    if possible?(rest, head), do: rest, else: [head | rest]
+  end
+
+  def part1({towels, designs}) do
+    winnowed = winnow(Enum.sort_by(towels, &Enum.count/1, :desc))
+    Enum.count(designs, fn design -> possible?(winnowed, design) end)
+  end
+
+  use ExUnit.Case
+
+  test "sample" do
+    input = "r, wr, b, g, bwu, rb, gb, br
+
+brwrr
+bggr
+gbbr
+rrbgbr
+ubwu
+bwurrg
+brgr
+bbrgwb
+"
+
+    assert 6 == D19.parse(input) |> D19.part1()
+  end
+end
+
+ExUnit.run()
+```
+
+```elixir
+input = File.read!(__DIR__ <> "/input")
+D19.parse(input) |> D19.part1()
+```
