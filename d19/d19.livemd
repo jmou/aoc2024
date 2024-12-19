@@ -6,6 +6,14 @@
 ExUnit.start()
 
 defmodule D19 do
+  def start_link do
+    if :ets.whereis(:memo_table) == :undefined do
+      :ets.new(:memo_table, [:set, :public, :named_table])
+    else
+      :ok
+    end
+  end
+
   def parse(input) do
     [top, bottom] = String.split(input, "\n\n")
     towels = String.split(top, ", ") |> Enum.map(&String.to_charlist/1)
@@ -13,24 +21,34 @@ defmodule D19 do
     {towels, designs}
   end
 
-  def possible?(_, []), do: true
+  def arrangements(towels, design) do
+    case :ets.lookup(:memo_table, {towels, design}) do
+      [] ->
+        result = arrangements_calc(towels, design)
+        :ets.insert(:memo_table, {{towels, design}, result})
+        result
 
-  def possible?(towels, design) do
-    Enum.any?(towels, fn towel ->
-      {left, right} = Enum.split(design, Enum.count(towel))
-      left == towel and possible?(towels, right)
-    end)
+      [{_, result}] ->
+        result
+    end
   end
 
-  def winnow([]), do: []
-  def winnow([head | tail]) do
-    rest = winnow(tail)
-    if possible?(rest, head), do: rest, else: [head | rest]
+  defp arrangements_calc(_, []), do: 1
+
+  defp arrangements_calc(towels, design) do
+    Enum.map(towels, fn towel ->
+      {left, right} = Enum.split(design, Enum.count(towel))
+      if left == towel, do: arrangements(towels, right), else: 0
+    end)
+    |> Enum.sum()
   end
 
   def part1({towels, designs}) do
-    winnowed = winnow(Enum.sort_by(towels, &Enum.count/1, :desc))
-    Enum.count(designs, fn design -> possible?(winnowed, design) end)
+    Enum.count(designs, fn design -> arrangements(towels, design) > 0 end)
+  end
+
+  def part2({towels, designs}) do
+    Enum.reduce(designs, 0, fn design, acc -> acc + arrangements(towels, design) end)
   end
 
   use ExUnit.Case
@@ -49,13 +67,19 @@ bbrgwb
 "
 
     assert 6 == D19.parse(input) |> D19.part1()
+    assert 16 == D19.parse(input) |> D19.part2()
   end
 end
 
+D19.start_link()
 ExUnit.run()
 ```
 
 ```elixir
 input = File.read!(__DIR__ <> "/input")
 D19.parse(input) |> D19.part1()
+```
+
+```elixir
+D19.parse(input) |> D19.part2()
 ```
