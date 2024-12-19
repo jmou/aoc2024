@@ -1,0 +1,122 @@
+# d17
+
+## Section
+
+```elixir
+ExUnit.start()
+
+defmodule D17 do
+  defstruct rom: [], regs: nil, pc: 0, out: []
+
+  def parse(input) do
+    [_, a, b, c, prog] =
+      Regex.run(
+        ~r/^Register A: (\d+)\nRegister B: (\d+)\nRegister C: (\d+)\n\nProgram: ([\d,]+)\n$/,
+        input
+      )
+
+    [a, b, c] = Enum.map([a, b, c], &String.to_integer/1)
+    rom = String.split(prog, ",") |> Enum.map(&String.to_integer/1)
+    %D17{rom: rom, regs: %{a: a, b: b, c: c}}
+  end
+
+  defp opcode(0), do: :adv
+  defp opcode(1), do: :bxl
+  defp opcode(2), do: :bst
+  defp opcode(3), do: :jnz
+  defp opcode(4), do: :bxc
+  defp opcode(5), do: :out
+  defp opcode(6), do: :bdv
+  defp opcode(7), do: :cdv
+
+  def running?(vm), do: vm.pc < Enum.count(vm.rom)
+
+  defp combo(_, operand) when operand in 0..3, do: operand
+  defp combo(vm, 4), do: vm.regs[:a]
+  defp combo(vm, 5), do: vm.regs[:b]
+  defp combo(vm, 6), do: vm.regs[:c]
+
+  defp set_reg(vm, reg, value) do
+    %D17{vm | regs: %{vm.regs | reg => value}, pc: vm.pc + 2}
+  end
+
+  defp dv(vm, operand), do: div(vm.regs[:a], 2 ** combo(vm, operand))
+
+  def step(vm) do
+    operand = Enum.at(vm.rom, vm.pc + 1)
+
+    case opcode(Enum.at(vm.rom, vm.pc)) do
+      :adv -> set_reg(vm, :a, dv(vm, operand))
+      :bxl -> set_reg(vm, :b, Bitwise.bxor(vm.regs[:b], operand))
+      :bst -> set_reg(vm, :b, combo(vm, operand) |> rem(8))
+      :jnz -> %D17{vm | pc: if(vm.regs[:a] == 0, do: vm.pc + 2, else: operand)}
+      :bxc -> set_reg(vm, :b, Bitwise.bxor(vm.regs[:b], vm.regs[:c]))
+      :out -> %D17{vm | pc: vm.pc + 2, out: [combo(vm, operand) |> rem(8) | vm.out]}
+      :bdv -> set_reg(vm, :b, dv(vm, operand))
+      :cdv -> set_reg(vm, :c, dv(vm, operand))
+    end
+  end
+
+  def run(vm) do
+    Stream.iterate(vm, &D17.step/1)
+    |> Stream.drop_while(&D17.running?/1)
+    |> Enum.at(0)
+    |> then(fn vm -> Enum.reverse(vm.out) end)
+  end
+
+  def part1(vm) do
+    run(vm) |> Enum.join(",")
+  end
+
+  def enumerate(vm, base, target) do
+    Enum.filter(base..(base + 7), fn a ->
+      run(%D17{vm | regs: %{vm.regs | a: a}}) == target
+    end)
+  end
+
+  def dfs(_, a, 0), do: a
+
+  def dfs(vm, a, nrem) do
+    D17.enumerate(vm, a * 8, Enum.drop(vm.rom, nrem - 1))
+    |> Enum.find_value(fn candidate -> dfs(vm, candidate, nrem - 1) end)
+  end
+
+  def part2(vm) do
+    # A greedy approach doesn't work; we need backtracking.
+    dfs(vm, 0, Enum.count(vm.rom))
+  end
+
+  use ExUnit.Case
+
+  test "part1" do
+    input = "Register A: 729
+Register B: 0
+Register C: 0
+
+Program: 0,1,5,4,3,0
+"
+    assert "4,6,3,5,6,3,5,2,1,0" == D17.parse(input) |> D17.part1()
+  end
+
+  test "part2" do
+    input = "Register A: 2024
+Register B: 0
+Register C: 0
+
+Program: 0,3,5,4,3,0
+"
+    assert 117_440 == D17.parse(input) |> D17.part2()
+  end
+end
+
+ExUnit.run()
+```
+
+```elixir
+input = File.read!(__DIR__ <> "/input")
+D17.parse(input) |> D17.part1()
+```
+
+```elixir
+D17.parse(input) |> D17.part2()
+```
