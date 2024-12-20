@@ -1,0 +1,88 @@
+# d20
+
+## Section
+
+```elixir
+ExUnit.start()
+
+defmodule D20 do
+  def parse(input) do
+    for {line, row} <- Enum.with_index(String.split(input)),
+        {char, col} <- Enum.with_index(String.to_charlist(line)),
+        reduce: {MapSet.new(), nil, nil} do
+      {walls, start, finish} ->
+        case char do
+          ?# -> {MapSet.put(walls, {row, col}), start, finish}
+          ?S -> {walls, {row, col}, finish}
+          ?E -> {walls, start, {row, col}}
+          ?. -> {walls, start, finish}
+        end
+    end
+  end
+
+  defp neighbors({r, c}) do
+    [{-1, 0}, {0, 1}, {1, 0}, {0, -1}]
+    |> Enum.map(fn {dr, dc} -> {r + dr, c + dc} end)
+  end
+
+  def dfs(_, goal, [pos | _] = path) when pos == goal, do: path
+
+  def dfs(walls, goal, path) do
+    [next] =
+      neighbors(hd(path))
+      |> Enum.filter(&(!MapSet.member?(walls, &1) && !Enum.member?(path, &1)))
+
+    dfs(walls, goal, [next | path])
+  end
+
+  def cheats(_, _, [], _), do: []
+
+  def cheats(walls, path, [pos | rest], len) do
+    for wallhack <- neighbors(pos),
+        MapSet.member?(walls, wallhack),
+        dest <- neighbors(wallhack),
+        Enum.member?(path, dest),
+        shortcut = Enum.drop_while(path, fn x -> x != dest end) do
+      {{wallhack, dest}, len + 2 + length(shortcut)}
+    end
+    |> Enum.concat(cheats(walls, path, rest, len + 1))
+  end
+
+  def part1({walls, start, finish}, threshold \\ 100) do
+    path = Enum.reverse(dfs(walls, finish, [start]))
+    cheats(walls, path, path, 0)
+    |> Enum.map(fn {_, cost} -> length(path) - cost end)
+    |> Enum.filter(& &1 >= threshold)
+    |> Enum.count()
+  end
+
+  use ExUnit.Case
+
+  test "sample" do
+    input = "###############
+#...#...#.....#
+#.#.#.#.#.###.#
+#S#...#.#.#...#
+#######.#.#.###
+#######.#.#...#
+#######.#.###.#
+###..E#...#...#
+###.#######.###
+#...###...#...#
+#.#####.#.###.#
+#.#...#.#.#...#
+#.#.#.#.#.#.###
+#...#...#...###
+###############
+"
+    assert 44 == D20.parse(input) |> D20.part1(1)
+  end
+end
+
+ExUnit.run()
+```
+
+```elixir
+input = File.read!(__DIR__ <> "/input")
+D20.parse(input) |> D20.part1()
+```
