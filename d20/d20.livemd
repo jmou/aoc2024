@@ -20,9 +20,12 @@ defmodule D20 do
     end
   end
 
-  defp neighbors({r, c}) do
-    [{-1, 0}, {0, 1}, {1, 0}, {0, -1}]
-    |> Enum.map(fn {dr, dc} -> {r + dr, c + dc} end)
+  def neighbors({r, c}, distance \\ 1) do
+    for dr <- -distance..distance,
+        range = distance - abs(dr),
+        dc <- -range..range do
+      {r + dr, c + dc}
+    end
   end
 
   def dfs(_, goal, [pos | _] = path) when pos == goal, do: path
@@ -35,25 +38,38 @@ defmodule D20 do
     dfs(walls, goal, [next | path])
   end
 
-  def cheats(_, _, [], _), do: []
+  def manhattan({ar, ac}, {br, bc}), do: abs(ar - br) + abs(ac - bc)
 
-  def cheats(walls, path, [pos | rest], len) do
-    for wallhack <- neighbors(pos),
-        MapSet.member?(walls, wallhack),
-        dest <- neighbors(wallhack),
-        Enum.member?(path, dest),
-        shortcut = Enum.drop_while(path, fn x -> x != dest end) do
-      {{wallhack, dest}, len + 2 + length(shortcut)}
+  def cheats(_, _, _, _, [], _), do: []
+
+  def cheats(walls, ncheats, visited, remaining, [pos | rest], len) do
+    for dest <- neighbors(pos, ncheats),
+        !MapSet.member?(visited, dest),
+        shortcut = Map.get(remaining, dest),
+        !is_nil(shortcut) do
+      len + manhattan(dest, pos) + shortcut
     end
-    |> Enum.concat(cheats(walls, path, rest, len + 1))
+    |> Enum.concat(cheats(walls, ncheats, MapSet.put(visited, pos), remaining, rest, len + 1))
   end
 
-  def part1({walls, start, finish}, threshold \\ 100) do
+  def run({walls, start, finish}, ncheats, threshold) do
     path = Enum.reverse(dfs(walls, finish, [start]))
-    cheats(walls, path, path, 0)
-    |> Enum.map(fn {_, cost} -> length(path) - cost end)
-    |> Enum.filter(& &1 >= threshold)
-    |> Enum.count()
+
+    remaining =
+      for {pos, i} <- Enum.with_index(path), into: %{} do
+        {pos, length(path) - i}
+      end
+
+    cheats(walls, ncheats, MapSet.new(), remaining, path, 0)
+    |> Enum.count(&(length(path) - &1 >= threshold))
+  end
+
+  def part1(parsed, threshold \\ 100) do
+    run(parsed, 2, threshold)
+  end
+
+  def part2(parsed, threshold \\ 100) do
+    run(parsed, 20, threshold)
   end
 
   use ExUnit.Case
@@ -75,7 +91,8 @@ defmodule D20 do
 #...#...#...###
 ###############
 "
-    assert 44 == D20.parse(input) |> D20.part1(1)
+    assert 44 == parse(input) |> run(2, 1)
+    assert 285 == parse(input) |> run(20, 50)
   end
 end
 
@@ -85,4 +102,8 @@ ExUnit.run()
 ```elixir
 input = File.read!(__DIR__ <> "/input")
 D20.parse(input) |> D20.part1()
+```
+
+```elixir
+D20.parse(input) |> D20.part2()
 ```
