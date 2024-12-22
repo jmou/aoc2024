@@ -1,11 +1,23 @@
 # d21
 
+```elixir
+Mix.install([
+  {:memoize, "~> 1.4"}
+])
+```
+
 ## Section
+
+```elixir
+Memoize.invalidate()
+```
 
 ```elixir
 ExUnit.start()
 
 defmodule D21 do
+  use Memoize
+
   def parse(input) do
     String.split(input, "\n", trim: true)
     |> Enum.map(&String.to_charlist/1)
@@ -58,30 +70,52 @@ defmodule D21 do
     })
   end
 
-  def bfs(adjacencies, dest, pos, path \\ [], frontier \\ [])
-  def bfs(_, dest, pos, path, _) when dest == pos, do: path
-
-  # HACK we may change direction unnecessarily
-  def bfs(_, ?<, ?A, [], _), do: ~c"<<v"
-  def bfs(_, ?A, ?<, [], _), do: ~c"^>>"
-
-  def bfs(adjacencies, dest, pos, path, frontier) do
-    [{next_pos, next_path} | rest] =
-      frontier ++ Enum.map(adjacencies[pos], fn {neighbor, dir} -> {neighbor, [dir | path]} end)
-
-    bfs(adjacencies, dest, next_pos, next_path, rest)
+  defp bfs_step({graph, dest, [{pos, path} | queue], _}) do
+    appended = Enum.map(graph[pos], fn {neighbor, dir} -> {neighbor, [dir | path]} end)
+    {graph, dest, queue ++ appended, if(pos == dest, do: path, else: nil)}
   end
 
-  def onion(code, pad) do
-    Enum.zip([?A | code], code)
-    |> Enum.flat_map(fn {src, dest} -> Enum.reverse([?A | bfs(pad, dest, src)]) end)
+  # Had a hell of a time trying to write all shortest paths in continuation passing style.
+  # Gave up and used this entirely different approach.
+  def bfs(graph, src, dest) do
+    {graph, dest, [{src, []}], nil}
+    |> Stream.iterate(&bfs_step(&1))
+    |> Stream.map(&elem(&1, 3))
+    |> Stream.filter(&(!is_nil(&1)))
+    |> Stream.chunk_by(&length/1)
+    |> Enum.at(0)
   end
 
-  def part1(codes) do
-    for code <- codes do
-      sequence = code |> onion(numpad()) |> onion(dirpad()) |> onion(dirpad())
-      length(sequence)
+  defp cartesian(list), do: for(x <- list, y <- list, do: {x, y})
+
+  defp expansions(graph) do
+    for {a, b} <- cartesian(Map.keys(graph)), into: %{} do
+      {{a, b}, bfs(graph, a, b) |> Enum.map(&Enum.reverse([?A | &1]))}
     end
+  end
+
+  def expansions() do
+    Map.merge(expansions(numpad()), expansions(dirpad()))
+  end
+
+  defmemo onion(code, 0), do: length(code)
+
+  defmemo onion(code, depth) do
+    Enum.zip([?A | code], code)
+    |> Enum.map(fn key ->
+      expansions()[key]
+      |> Enum.map(&onion(&1, depth - 1))
+      |> Enum.min()
+    end)
+    |> Enum.sum()
+  end
+
+  def complexity(codes, depth) do
+    for code <- codes do
+      num = Regex.replace(~r/A$/, List.to_string(code), "") |> String.to_integer()
+      onion(code, depth) * num
+    end
+    |> Enum.sum()
   end
 
   use ExUnit.Case
@@ -93,8 +127,7 @@ defmodule D21 do
 456A
 379A
 "
-    # assert 126_384 == parse(input) |> part1()
-    assert 64 == ~c"379A" |> onion(numpad()) |> onion(dirpad()) |> onion(dirpad()) |> length()
+    assert 126_384 == parse(input) |> complexity(3)
   end
 end
 
@@ -102,38 +135,10 @@ ExUnit.run()
 ```
 
 ```elixir
-# FIXME somewhat obscurely, we need to bias <<^^ over ^^<< on the numpad
-# ~c"379A" |> D21.onion(D21.numpad()) |> D21.onion(D21.dirpad()) |> D21.onion(D21.dirpad()) |> length()
-# ~c"379A" |> D21.onion(D21.numpad())
-# ~c"<A>A<AAv<AA>>^AvAA^A<vAAA^>A" = ~c"^A^^<<A>>AvvvA" |> D21.onion(D21.dirpad())
-# ~c"<A>Av<<AA>^AA>AvAA^A<vAAA^>A" = ~c"^A<<^^A>>AvvvA" |> D21.onion(D21.dirpad())
-# D21.bfs(D21.dirpad(), ?<, ?A)
+input = File.read!(__DIR__ <> "/input")
+D21.parse(input) |> D21.complexity(3)
 ```
 
 ```elixir
-[
-  {?A, ?<},
-  {?A, ?^},
-  {?A, ?>},
-  {?A, ?v},
-  {?<, ?A},
-  {?<, ?^},
-  {?<, ?v},
-  {?<, ?>},
-  {?^, ?A},
-  {?^, ?<},
-  {?^, ?v},
-  {?^, ?>},
-  {?v, ?A},
-  {?v, ?^},
-  {?v, ?<},
-  {?v, ?>},
-  {?>, ?A},
-  {?>, ?^},
-  {?>, ?<},
-  {?>, ?v}
-]
-|> Enum.map(fn {a, b} ->
-  {[a], [b], Enum.reverse(D21.bfs(D21.dirpad(), b, a))}
-end)
+D21.parse(input) |> D21.complexity(26)
 ```
