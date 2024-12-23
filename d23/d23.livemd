@@ -6,13 +6,13 @@
 ExUnit.start()
 
 defmodule D23 do
-  defp map_push(map, key, value), do: Map.update(map, key, [value], fn xs -> [value | xs] end)
+  defp normalize({a, b}), do: if(a < b, do: {a, b}, else: {b, a})
 
   def parse(input) do
-    for line <- String.split(input, "\n", trim: true), reduce: %{} do
-      acc ->
-        [a, b] = String.split(line, "-")
-        acc |> map_push(a, b) |> map_push(b, a)
+    for line <- String.split(input, "\n", trim: true), into: MapSet.new() do
+      String.split(line, "-")
+      |> List.to_tuple()
+      |> normalize()
     end
   end
 
@@ -24,36 +24,41 @@ defmodule D23 do
   end
 
   def part1(graph) do
-    Map.keys(graph)
+    Enum.flat_map(graph, &Tuple.to_list/1)
+    |> Enum.uniq()
     |> combos(3)
     |> Enum.filter(fn [a, b, c] ->
-      Enum.member?(graph[a], b) and Enum.member?(graph[a], c) and Enum.member?(graph[b], c)
+      MapSet.member?(graph, normalize({a, b})) and MapSet.member?(graph, normalize({b, c})) and
+        MapSet.member?(graph, normalize({c, a}))
     end)
     |> Enum.filter(fn clique -> Enum.any?(clique, &String.starts_with?(&1, "t")) end)
     |> Enum.count()
   end
 
-  # def components(graph) do
-  #   Enum.reduce(Map.keys(graph), {MapSet.new(), []}, fn node, {visited, acc} ->
-  #     if MapSet.member?(visited, node) do
-  #       {visited, acc}
-  #     else
-  #       {visited, component} = dfs(graph, [node], visited, [])
-  #       {visited, [component | acc]}
-  #     end
-  #   end)
-  #   |> elem(1)
-  # end
+  def maximal(_, clique, []), do: clique
 
-  # defp dfs(_, [], visited, acc), do: {visited, acc}
+  def maximal(graph, clique, [node | unvisited]) do
+    connected = Enum.all?(clique, &MapSet.member?(graph, normalize({&1, node})))
+    clique = if connected, do: [node | clique], else: clique
+    maximal(graph, clique, unvisited)
+  end
 
-  # defp dfs(graph, [node | unvisited], visited, acc) do
-  #   if MapSet.member?(visited, node) do
-  #     dfs(graph, unvisited, visited, acc)
-  #   else
-  #     dfs(graph, graph[node] ++ unvisited, MapSet.put(visited, node), [node | acc])
-  #   end
-  # end
+  def maximum(graph, [pair | pairs], acc) do
+    nodes = Enum.flat_map(graph, &Tuple.to_list/1) |> Enum.uniq()
+    clique = maximal(graph, Tuple.to_list(pair), nodes)
+    pairs = Enum.filter(pairs, fn {a, b} -> !Enum.all?([a, b], &Enum.member?(clique, &1)) end)
+    acc = Enum.max_by([clique, acc], &length/1)
+
+    if length(acc) > length(pairs) do
+      acc
+    else
+      maximum(graph, pairs, acc)
+    end
+  end
+
+  def part2(graph) do
+    maximum(graph, Enum.to_list(graph), []) |> Enum.sort() |> Enum.join(",")
+  end
 
   use ExUnit.Case
 
@@ -91,7 +96,9 @@ wh-qp
 tb-vc
 td-yn
 "
-    D23.parse(input) |> D23.part1()
+    assert 7 == D23.parse(input) |> D23.part1()
+    nodes = D23.parse(input) |> Enum.flat_map(&Tuple.to_list/1) |> Enum.uniq()
+    assert "co,de,ka,ta" == D23.parse(input) |> D23.part2()
   end
 end
 
@@ -101,4 +108,8 @@ ExUnit.run()
 ```elixir
 input = File.read!(__DIR__ <> "/input")
 D23.parse(input) |> D23.part1()
+```
+
+```elixir
+D23.parse(input) |> D23.part2()
 ```
