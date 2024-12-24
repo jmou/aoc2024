@@ -1,0 +1,92 @@
+# d24
+
+## Section
+
+```elixir
+ExUnit.start()
+
+defmodule D24 do
+  def parse(input) do
+    [top, bottom] = String.split(input, "\n\n")
+
+    initial =
+      for line <- String.split(top, "\n"), into: %{} do
+        [wire, value] = String.split(line, ": ")
+
+        {wire,
+         case value do
+           "0" -> false
+           "1" -> true
+         end}
+      end
+
+    gates =
+      for line <- String.split(bottom, "\n", trim: true) do
+        [x, opname, y, "->", out] = String.split(line, " ")
+
+        op =
+          case opname do
+            "AND" -> &and/2
+            "OR" -> &or/2
+            "XOR" -> &!=/2
+          end
+
+        {out, op, x, y}
+      end
+
+    {initial, gates}
+  end
+
+  def step({values, gates}) do
+    Enum.reduce(gates, {values, []}, fn {out, op, x, y} = gate, {values, gates} ->
+      {xval, yval} = {values[x], values[y]}
+
+      if is_nil(xval) or is_nil(yval) do
+        {values, [gate | gates]}
+      else
+        {Map.put(values, out, op.(xval, yval)), gates}
+      end
+    end)
+  end
+
+  def part1(parsed) do
+    Stream.iterate(parsed, &D24.step/1)
+    |> Stream.drop_while(fn {_, gates} -> !Enum.empty?(gates) end)
+    |> Enum.at(0)
+    |> elem(0)
+    |> Enum.filter(fn {key, _} -> String.starts_with?(key, "z") end)
+    |> Enum.sort()
+    |> Enum.reverse()
+    |> Enum.map(fn
+      {_, false} -> "0"
+      {_, true} -> "1"
+    end)
+    |> Enum.join()
+    |> String.to_integer(2)
+  end
+
+  use ExUnit.Case
+
+  test "small" do
+    input = "x00: 1
+x01: 1
+x02: 1
+y00: 0
+y01: 1
+y02: 0
+
+x00 AND y00 -> z00
+x01 XOR y01 -> z01
+x02 OR y02 -> z02
+"
+    assert 4 == parse(input) |> part1()
+  end
+end
+
+ExUnit.run()
+```
+
+```elixir
+input = File.read!(__DIR__ <> "/input")
+D24.parse(input) |> D24.part1()
+```
