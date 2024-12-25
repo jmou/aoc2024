@@ -1,0 +1,97 @@
+# d25
+
+## Section
+
+```elixir
+ExUnit.start()
+
+defmodule D25 do
+  def parse(input) do
+    for block <- String.split(input, "\n\n") do
+      lines = String.split(block, "\n", trim: true)
+
+      {type, grid} =
+        case hd(lines) do
+          "#####" -> {:lock, tl(lines)}
+          "....." -> {:key, tl(Enum.reverse(lines))}
+        end
+
+      heights =
+        Enum.reduce(Enum.with_index(grid), [0, 0, 0, 0, 0], fn {line, i}, acc ->
+          for {height, char} <- Enum.zip(acc, String.to_charlist(line)) do
+            case char do
+              ?# when height == i -> height + 1
+              ?. when height <= i -> height
+            end
+          end
+        end)
+
+      {type, heights}
+    end
+  end
+
+  def part1(parsed) do
+    %{key: keys, lock: locks} = Enum.group_by(parsed, &elem(&1, 0), &elem(&1, 1))
+
+    for key <- keys, lock <- locks do
+      Enum.zip(key, lock)
+      |> Enum.all?(fn {k, l} -> k + l < 6 end)
+    end
+    |> Enum.count(&(&1 == true))
+  end
+
+  use ExUnit.Case
+
+  test "sample" do
+    input = "#####
+.####
+.####
+.####
+.#.#.
+.#...
+.....
+
+#####
+##.##
+.#.##
+...##
+...#.
+...#.
+.....
+
+.....
+#....
+#....
+#...#
+#.#.#
+#.###
+#####
+
+.....
+.....
+#.#..
+###..
+###.#
+###.#
+#####
+
+.....
+.....
+.....
+#....
+#.#..
+#.#.#
+#####
+"
+    assert 3 == parse(input) |> part1()
+  end
+end
+
+ExUnit.run()
+```
+
+```elixir
+import D25
+input = File.read!(__DIR__ <> "/input")
+parse(input) |> part1()
+```
